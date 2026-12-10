@@ -1,6 +1,6 @@
 // Reproductor flotante (PRUEBA). Canción completa con YouTube; si no hay video, fragmento de 30 s.
 // Para sacarlo: borrar este archivo, player.css, su <link> en index.html y las líneas marcadas "player:" en app.js.
-let music = null, h = null, toast = () => {};
+let music = null, h = null, toast = () => {}, addSpotify = null, spIcon = null;
 const Q = { list: [], i: -1 }, ytCache = new Map();
 let el = null, yt = null, ytReady = null, audio = null, timer = 0, playing = false, kind = 'none', open = false, seq = 0;
 
@@ -8,7 +8,7 @@ const fmt = (s) => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 
 const cur = () => Q.list[Q.i] || null;
 export const active = () => !!el && Q.i > -1;
 
-export function init(ctx) { music = ctx.music; h = ctx.h; toast = ctx.toast || toast; }
+export function init(ctx) { music = ctx.music; h = ctx.h; toast = ctx.toast || toast; addSpotify = ctx.addSpotify || null; spIcon = ctx.spIcon || null; }
 
 function loadYT() {
   if (ytReady) return ytReady;
@@ -35,6 +35,7 @@ function ui() {
     btn('prev', 'Anterior', '<path d="M18 5v14l-9-7zM5 5h2v14H5z"/>', prev),
     btn('pp', 'Reproducir o pausar', '<path class="pl" d="M8 5v14l11-7z"/><path class="pa" d="M7 5h4v14H7zM13 5h4v14h-4z"/>', toggle),
     btn('next', 'Siguiente', '<path d="M6 5v14l9-7zM17 5h2v14h-2z"/>', next),
+    addSpotify && music.playlistAvailable() ? (() => { const b = h('button', { class: 'sfp-b sp', type: 'button', 'aria-label': 'Agregar a Spotify', title: 'Agregar a tu playlist de Spotify', onclick: () => { const t = cur(); if (t) addSpotify([t], b); } }); b.append(spIcon()); return b; })() : '',
     btn('x', 'Cerrar reproductor', '<path d="M6 6l12 12M18 6L6 18"/>', close));
   const bar = h('div', { class: 'sfp-bar' }, h('span', { class: 'sfp-cur' }, '0:00'), h('input', { type: 'range', class: 'sfp-range', min: '0', max: '1000', value: '0', 'aria-label': 'Progreso', oninput: (e) => seek(+e.target.value / 1000) }), h('span', { class: 'sfp-dur' }, '0:00'));
   const queue = h('div', { class: 'sfp-q' });

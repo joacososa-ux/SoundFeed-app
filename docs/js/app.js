@@ -4,7 +4,7 @@ import { initNotifs } from './notifs.js?v=1';
 import { recommend, seedThreads, slugify, LABEL, MOODS } from './recommend.js?v=12';
 import * as fx from './fx.js?v=1';
 import { initProfile } from './profile.js?v=1';
-import * as Player from './player.js?v=2'; // player: prueba, se saca borrando estas líneas
+import * as Player from './player.js?v=3'; // player: prueba, se saca borrando estas líneas
 
 const CATS = { letra: 'Análisis de letra', debate: 'Debate', anecdotas: 'Anécdotas', similares: 'Si te gusta esto' };
 const $ = (s, el) => (el || document).querySelector(s);
@@ -501,6 +501,7 @@ function renderResults(anim) {
   if (anim) fx.stagger(box, '.grid > *');
 }
 const spIcon = () => { const e = h('span', { class: 'sp-ic', 'aria-hidden': 'true' }); e.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm4.6 14.4a.62.62 0 0 1-.86.2c-2.35-1.44-5.3-1.76-8.78-.97a.62.62 0 1 1-.28-1.21c3.8-.87 7.07-.5 9.7 1.12.3.18.4.56.22.86zm1.22-2.72a.78.78 0 0 1-1.07.26c-2.69-1.65-6.79-2.13-9.97-1.17a.78.78 0 0 1-.45-1.49c3.63-1.1 8.15-.57 11.23 1.33.37.22.48.7.26 1.07zm.1-2.83C14.7 8.94 9.4 8.77 6.33 9.7a.93.93 0 1 1-.54-1.78c3.52-1.07 9.37-.86 13.07 1.34a.93.93 0 0 1-.95 1.6z"/></svg>'; return e; };
+function spTrackBtn(t) { return h('button', { class: 'btn small sp-all', type: 'button', onclick: (e) => saveToSpotify([t], e.currentTarget) }, spIcon(), 'Agregar a Spotify'); }
 function addBtn(r) {
   const b = h('span', { class: 'rc-add', role: 'button', tabindex: '0', title: 'Agregar a tu playlist de Spotify', 'aria-label': 'Agregar ' + r.title + ' a Spotify' }, spIcon());
   const go = (e) => { e.stopPropagation(); e.preventDefault(); saveToSpotify([r], b); };
@@ -570,7 +571,7 @@ function buildForumShell() {
       h('header', { class: 'fhead' }, h('div', { class: 'eyebrow' }, 'Foro de la canción'), h('h1', {}, t.title),
         h('div', { class: 'by' }, [t.artist, t.genre].filter(Boolean).join(' · ')),
         h('div', { class: 'tags' }, (t.moods || []).map((m) => h('span', { class: 'tag' }, moodLabel(m)))), ui.stat),
-      ui.notice, ui.favBox, adBox(),
+      ui.notice, ui.favBox, music.playlistAvailable() && h('div', { class: 'sp-row' }, spTrackBtn(t)), adBox(),
       h('div', { class: 'room' }, h('div', {}, ui.cats, ui.newBox, ui.list), ui.detail)), ui.aside));
   setNotice(S.user ? '' : 'Estás en modo visita: podés leer, pero para publicar o dar me gusta tenés que iniciar sesión.');
   ui.favBox.replaceChildren(favBtn(t));
@@ -687,6 +688,7 @@ window.addEventListener('resize', () => fitNames(document)); async function load
     kids.push(au, h('div', { class: 'sm' }, 'Fragmento de 30 s.' + (music.spotifyAvailable() && !music.spotifyConnected() ? ' Conectá Spotify para escucharla completa.' : '')));
     if (!Player.active()) au.play().catch(() => {});
   } else kids.push(h('div', { class: 'sm' }, 'No encontramos una muestra de esta canción.'));
+  if (music.playlistAvailable()) kids.push(h('div', { class: 'sp-row' }, spTrackBtn(t)));
   if (p.link) kids.push(h('a', { class: 'ext', href: p.link, target: '_blank', rel: 'noopener noreferrer' }, 'Escuchar en Apple Music ↗'));
   paint(kids);
 }
@@ -1021,7 +1023,7 @@ function openSplash() {
 }
 
 /* ---------- perfiles ---------- */
-Player.init({ music, h, toast }); // player:
+Player.init({ music, h, toast, addSpotify: (l, b) => saveToSpotify(l, b), spIcon }); // player:
 const N = initNotifs({ h, S, toast, showSheet, closeSheet, ago, avatarEl, onChange: () => paintAccount() });
 const PF = initProfile({ h, S, fx, ico, hue, ago, errMsg, showSheet, closeSheet, view, avatarEl, toast, onMeSaved: () => PF.invalidate(S.user.uid) });
 function authorLink(uid, name, cls) { return uid ? h('a', { class: 'author' + (cls ? ' ' + cls : ''), href: '#perfil-' + uid }, name || 'Oyente') : h(cls === 'plain' ? 'span' : 'b', {}, name || 'Oyente'); }

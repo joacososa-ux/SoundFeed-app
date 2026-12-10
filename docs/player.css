@@ -45,3 +45,7 @@ body:has(.sfp.on) .wrap { padding-bottom: 150px; }
 .sp-all { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; background: #1db954 !important; color: #0e0b17 !important; box-shadow: 0 8px 20px rgba(29, 185, 84, .3) !important; } .sp-all .sp-ic svg { fill: #0e0b17; width: 20px; height: 20px; }
 .sp-all.busy { opacity: .55; pointer-events: none; }
 .card .rc-txt { padding-right: 104px; }
+
+.sfp-b.sp { background: #1db954; border-radius: 50%; } .sfp-b.sp .sp-ic svg { width: 22px; height: 22px; fill: #0e0b17; display: block; }
+.sfp-b.sp.busy { opacity: .55; pointer-events: none; } .sfp-b.sp.done { background: #fff; }
+.sp-row { display: flex; margin: 10px 0 4px; } .sp-row .sp-all { margin-left: 0; }
