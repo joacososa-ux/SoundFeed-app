@@ -18,6 +18,9 @@ Sitio estático (HTML, CSS y JavaScript) que se publica en GitHub Pages. El logi
 ## 3. Probar en tu PC (opcional)
 Con la extensión **Live Server** de VS Code abrí `docs/index.html` (queda en `http://127.0.0.1:5500/...`); `127.0.0.1` y `localhost` ya están autorizados en Firebase. El login no funciona abriendo el archivo con doble clic (`file://`).
 
+## 3b. Agregar canciones a Spotify (botón verde)
+Cada recomendación tiene un botón verde de Spotify y arriba hay **Agregar todas a Spotify**. Usa el mismo Client ID (sección 4) con permiso para crear/editar playlists: crea una playlist privada **SoundFeed** en la cuenta de cada usuario y evita duplicados. Requisitos: la URL de redirección registrada en el panel de Spotify y, en modo desarrollo, cada persona agregada en **User Management**.
+
 ## 4. Spotify para escuchar la canción completa (opcional)
 1. https://developer.spotify.com/dashboard → **Create app** → *Web API*.
 2. **Redirect URI**: la dirección exacta de tu sitio, con barra final: `https://TU-USUARIO.github.io/NOMBRE-DEL-REPO/` (para probar local, agregá también la de Live Server, por ejemplo `http://127.0.0.1:5500/docs/`).

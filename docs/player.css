@@ -36,3 +36,12 @@ body:has(.sfp.on) .wrap { padding-bottom: 150px; }
 @media (max-width: 760px) { .sfp { bottom: 80px; } }
 .card { position: relative; }
 .card .rc-txt { padding-right: 44px; }
+
+.rc-add { position: absolute; right: 60px; top: 12px; z-index: 3; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; background: #1db954; box-shadow: 0 8px 20px rgba(29, 185, 84, .32); transition: transform .25s var(--spring, cubic-bezier(.34, 1.56, .64, 1)), opacity .2s; }
+.rc-add:hover { transform: scale(1.08); } .rc-add:active { transform: scale(.94); }
+.rc-add .sp-ic svg, .sp-all .sp-ic svg { width: 22px; height: 22px; fill: #0e0b17; display: block; }
+.rc-add.busy { opacity: .55; pointer-events: none; animation: spPulse .9s ease-in-out infinite alternate; }
+.rc-add.done { background: #fff; } @keyframes spPulse { to { transform: scale(.9); } }
+.sp-all { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; background: #1db954 !important; color: #0e0b17 !important; box-shadow: 0 8px 20px rgba(29, 185, 84, .3) !important; } .sp-all .sp-ic svg { fill: #0e0b17; width: 20px; height: 20px; }
+.sp-all.busy { opacity: .55; pointer-events: none; }
+.card .rc-txt { padding-right: 104px; }

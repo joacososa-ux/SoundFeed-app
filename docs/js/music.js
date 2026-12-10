@@ -115,8 +115,11 @@ const SK = 'sf_spotify';
 const redirectUri = () => location.origin + location.pathname;
 const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const rand = (n) => b64url(crypto.getRandomValues(new Uint8Array(n)));
-const load = () => { try { return JSON.parse(localStorage.getItem(SK)); } catch (_) { return null; } };
-const save = (v) => { try { v ? localStorage.setItem(SK, JSON.stringify(v)) : localStorage.removeItem(SK); } catch (_) {} };
+const loadK = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch (_) { return null; } };
+const saveK = (k, v) => { try { v ? localStorage.setItem(k, JSON.stringify(v)) : localStorage.removeItem(k); } catch (_) {} };
+const load = () => loadK(SK);
+const save = (v) => saveK(SK, v);
+const PK = 'sf_spotify_pl'; // sesión aparte, solo para guardar canciones en una playlist
 
 export const spotifyAvailable = () => !!spotifyEnabled && !!spotifyClientId;
 export const spotifyConnected = () => spotifyAvailable() && !!load();
@@ -138,11 +141,13 @@ export async function spotifyHandleCallback() {
   let saved; try { saved = JSON.parse(sessionStorage.getItem('sf_pkce')); } catch (_) {}
   sessionStorage.removeItem('sf_pkce');
   history.replaceState(null, '', location.pathname + (saved && saved.back ? saved.back : ''));
-  if (p.get('error') || !saved || saved.state !== p.get('state')) return { error: 'No se pudo conectar Spotify.' };
+  const pl = !!(saved && saved.purpose === 'playlist');
+  if (p.get('error') || !saved || saved.state !== p.get('state')) return { error: 'No se pudo conectar Spotify.', purpose: pl ? 'playlist' : '' };
   const r = await fetch('https://accounts.spotify.com/api/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ grant_type: 'authorization_code', code: p.get('code'), redirect_uri: redirectUri(), client_id: spotifyClientId, code_verifier: saved.verifier }) });
-  if (!r.ok) return { error: 'Spotify rechazó la conexión. Revisá el Client ID y la URL de redirección.' };
+  if (!r.ok) return { error: 'Spotify rechazó la conexión. Revisá el Client ID y la URL de redirección.', purpose: pl ? 'playlist' : '' };
   const t = await r.json();
+  if (pl) { saveK(PK, { access: t.access_token, refresh: t.refresh_token, exp: Date.now() + t.expires_in * 1000 - 60000 }); return { ok: true, purpose: 'playlist' }; }
   save({ access: t.access_token, refresh: t.refresh_token, exp: Date.now() + t.expires_in * 1000 - 60000, premium: false });
   try {
     const me = await (await fetch('https://api.spotify.com/v1/me', { headers: { Authorization: `Bearer ${t.access_token}` } })).json();
@@ -168,6 +173,77 @@ async function spotifyTrack(title, artist) {
   if (!r.ok) return null;
   const t = ((await r.json()).tracks || {}).items;
   return t && t[0] ? { id: t[0].id, cover: t[0].album && t[0].album.images && t[0].album.images[0] && t[0].album.images[0].url } : null;
+}
+
+
+/* ---------- Guardar canciones en una playlist de Spotify ("SoundFeed") ---------- */
+const PL_NAME = 'SoundFeed', PEND = 'sf_pl_pending';
+export const playlistAvailable = () => !!spotifyClientId;
+export const playlistConnected = () => !!loadK(PK);
+export const playlistDisconnect = () => saveK(PK, null);
+export async function playlistConnect(pending) {
+  try { if (pending && pending.length) localStorage.setItem(PEND, JSON.stringify(pending)); } catch (_) {}
+  const verifier = rand(48), state = rand(12);
+  sessionStorage.setItem('sf_pkce', JSON.stringify({ verifier, state, back: location.hash, purpose: 'playlist' }));
+  const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+  const q = new URLSearchParams({ client_id: spotifyClientId, response_type: 'code', redirect_uri: redirectUri(), scope: 'playlist-modify-private playlist-modify-public',
+    state, code_challenge_method: 'S256', code_challenge: challenge });
+  location.href = `https://accounts.spotify.com/authorize?${q}`;
+}
+export function playlistTakePending() {
+  try { const v = JSON.parse(localStorage.getItem(PEND)); localStorage.removeItem(PEND); return Array.isArray(v) ? v : []; } catch (_) { return []; }
+}
+async function plToken() {
+  const s = loadK(PK); if (!s) return null;
+  if (s.exp > Date.now()) return s.access;
+  if (!s.refresh) { saveK(PK, null); return null; }
+  const r = await fetch('https://accounts.spotify.com/api/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: s.refresh, client_id: spotifyClientId }) });
+  if (!r.ok) { saveK(PK, null); return null; }
+  const t = await r.json();
+  saveK(PK, { ...s, access: t.access_token, refresh: t.refresh_token || s.refresh, exp: Date.now() + t.expires_in * 1000 - 60000 });
+  return t.access_token;
+}
+async function sp(token, path, opt = {}) {
+  const r = await fetch('https://api.spotify.com/v1' + path, { ...opt, headers: { Authorization: `Bearer ${token}`, ...(opt.body ? { 'Content-Type': 'application/json' } : {}) } });
+  if (r.status === 401) { saveK(PK, null); throw new Error('auth'); }
+  if (r.status === 403) throw new Error('forbidden');
+  if (!r.ok) throw new Error('http' + r.status);
+  return r.status === 204 ? null : r.json().catch(() => null);
+}
+async function findTrackUri(token, title, artist) {
+  const one = async (q) => { const d = await sp(token, '/search?' + new URLSearchParams({ q, type: 'track', limit: '1' })); const t = d && d.tracks && d.tracks.items && d.tracks.items[0]; return t ? t.uri : null; };
+  return (await one(`track:${title} artist:${first(artist)}`)) || (await one(`${title} ${first(artist)}`));
+}
+async function playlistId(token) {
+  const saved = localStorage.getItem('sf_pl_id');
+  if (saved) { try { await sp(token, `/playlists/${saved}?fields=id`); return saved; } catch (e) { if (e.message === 'auth') throw e; localStorage.removeItem('sf_pl_id'); } }
+  const created = await sp(token, '/me/playlists', { method: 'POST', body: JSON.stringify({ name: PL_NAME, public: false, description: 'Canciones recomendadas por SoundFeed' }) });
+  try { localStorage.setItem('sf_pl_id', created.id); } catch (_) {}
+  return created.id;
+}
+async function existingUris(token, id) {
+  const set = new Set();
+  try {
+    for (let off = 0; off < 500; off += 100) {
+      const d = await sp(token, `/playlists/${id}/items?limit=100&offset=${off}`);
+      const items = (d && d.items) || [];
+      items.forEach((x) => { const t = x && (x.item || x.track); if (t && t.uri) set.add(t.uri); });
+      if (items.length < 100) break;
+    }
+  } catch (_) {}
+  return set;
+}
+// Devuelve { added, dup, missing, url }. Lanza 'auth' si hay que volver a conectar, 'forbidden' si Spotify no deja usar la cuenta.
+export async function addToSpotify(tracks) {
+  const token = await plToken(); if (!token) throw new Error('auth');
+  const uris = [], missing = [];
+  for (const t of tracks) { const u = await findTrackUri(token, t.title, t.artist); u ? uris.push(u) : missing.push(t.title); }
+  const id = await playlistId(token);
+  const have = await existingUris(token, id);
+  const fresh = [...new Set(uris)].filter((u) => !have.has(u));
+  for (let i = 0; i < fresh.length; i += 100) await sp(token, `/playlists/${id}/items`, { method: 'POST', body: JSON.stringify({ uris: fresh.slice(i, i + 100) }) });
+  return { added: fresh.length, dup: uris.length - fresh.length, missing, url: `https://open.spotify.com/playlist/${id}` };
 }
 
 /* ---------- decisión final ---------- */

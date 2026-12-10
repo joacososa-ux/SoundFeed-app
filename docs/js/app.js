@@ -1,5 +1,5 @@
 import * as store from './store.js?v=16';
-import * as music from './music.js?v=15';
+import * as music from './music.js?v=16';
 import { initNotifs } from './notifs.js?v=1';
 import { recommend, seedThreads, slugify, LABEL, MOODS } from './recommend.js?v=12';
 import * as fx from './fx.js?v=1';
@@ -488,15 +488,42 @@ function renderResults(anim) {
   const box = S.ui.results; if (!box) return;
   if (!S.recs || !S.recs.length) { box.replaceChildren(); return; }
   box.replaceChildren(
-    h('div', { class: 'section-title' }, h('h2', {}, S.recNote === TODAY_NOTE ? 'Para tu ánimo hoy' : 'Para vos'), h('span', { class: 'source' }, S.recNote)),
+    h('div', { class: 'section-title' }, h('h2', {}, S.recNote === TODAY_NOTE ? 'Para tu ánimo hoy' : 'Para vos'), h('span', { class: 'source' }, S.recNote),
+      music.playlistAvailable() && h('button', { class: 'btn small sp-all', type: 'button', onclick: (e) => saveToSpotify(S.recs, e.currentTarget) }, spIcon(), 'Agregar todas a Spotify')),
     h('div', { class: 'grid' }, S.recs.map((r, ri) => h('button', { class: 'card', type: 'button', onclick: () => openTrack(r) },
       playBtn(r, ri), // player:
+      addBtn(r),
       h('div', { class: 'rc-top' }, coverBox(r), h('div', { class: 'rc-txt' }, h('h3', {}, r.title), h('div', { class: 'by' }, [r.artist, r.genre].filter(Boolean).join(' · ')))),
       wave(slugify(r.artist, r.title)),
       h('div', { class: 'tags' }, (r.moods || []).map((m) => h('span', { class: 'tag' }, moodLabel(m)))),
       r.reason && h('div', { class: 'why' }, r.reason),
       h('div', { class: 'foot' }, h('span', { class: 'stat' }, 'Foro de la canción'), h('span', { class: 'go' }, 'Entrar al foro →'))))));
   if (anim) fx.stagger(box, '.grid > *');
+}
+const spIcon = () => { const e = h('span', { class: 'sp-ic', 'aria-hidden': 'true' }); e.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm4.6 14.4a.62.62 0 0 1-.86.2c-2.35-1.44-5.3-1.76-8.78-.97a.62.62 0 1 1-.28-1.21c3.8-.87 7.07-.5 9.7 1.12.3.18.4.56.22.86zm1.22-2.72a.78.78 0 0 1-1.07.26c-2.69-1.65-6.79-2.13-9.97-1.17a.78.78 0 0 1-.45-1.49c3.63-1.1 8.15-.57 11.23 1.33.37.22.48.7.26 1.07zm.1-2.83C14.7 8.94 9.4 8.77 6.33 9.7a.93.93 0 1 1-.54-1.78c3.52-1.07 9.37-.86 13.07 1.34a.93.93 0 0 1-.95 1.6z"/></svg>'; return e; };
+function addBtn(r) {
+  const b = h('span', { class: 'rc-add', role: 'button', tabindex: '0', title: 'Agregar a tu playlist de Spotify', 'aria-label': 'Agregar ' + r.title + ' a Spotify' }, spIcon());
+  const go = (e) => { e.stopPropagation(); e.preventDefault(); saveToSpotify([r], b); };
+  b.addEventListener('click', go); b.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') go(e); });
+  return b;
+}
+let SPBUSY = false;
+async function saveToSpotify(list, btn) {
+  const tracks = (list || []).map((r) => ({ title: r.title, artist: r.artist })).filter((t) => t.title);
+  if (!tracks.length || SPBUSY) return;
+  if (!music.playlistConnected()) { toast('Te llevamos a Spotify para dar permiso…'); setTimeout(() => music.playlistConnect(tracks), 600); return; }
+  SPBUSY = true; if (btn) btn.classList.add('busy'); toast('Agregando a Spotify…');
+  try {
+    const r = await music.addToSpotify(tracks);
+    const n = tracks.length;
+    toast(r.added ? (n === 1 ? 'Agregada a tu playlist “SoundFeed” ✓' : `Agregamos ${r.added} a tu playlist “SoundFeed” ✓`) + (r.missing.length ? ` · ${r.missing.length} no está en Spotify` : '')
+      : r.dup ? 'Ya estaba en tu playlist “SoundFeed”' : 'No la encontramos en Spotify');
+    if (btn) { btn.classList.add('done'); setTimeout(() => btn.classList.remove('done'), 2500); }
+  } catch (e) {
+    if (e.message === 'auth') { toast('Hay que volver a dar permiso en Spotify…'); setTimeout(() => music.playlistConnect(tracks), 800); }
+    else if (e.message === 'forbidden') toast('Spotify no dejó usar tu cuenta: pedile al admin que te agregue en el panel de Spotify.');
+    else toast('No se pudo agregar ahora. Probá de nuevo.');
+  } finally { SPBUSY = false; if (btn) btn.classList.remove('busy'); }
 }
 function playBtn(r, i) { // player:
   const b = h('span', { class: 'rc-play', role: 'button', tabindex: '0', 'aria-label': 'Escuchar ' + r.title });
@@ -1053,7 +1080,12 @@ function bootDone() {
 }
 (async function init() {
   const cb = await music.spotifyHandleCallback().catch(() => ({ error: 'No se pudo conectar Spotify.' }));
-  if (cb) S.spotifyMsg = cb.ok ? 'Spotify conectado. Ahora las canciones suenan completas.' : cb.error;
+  if (cb && cb.purpose === 'playlist') {
+    const pend = music.playlistTakePending();
+    if (!cb.ok) setTimeout(() => toast(cb.error), 1500);
+    else if (pend.length) setTimeout(() => saveToSpotify(pend), 1500);
+    else setTimeout(() => toast('Spotify conectado ✓'), 1500);
+  } else if (cb) S.spotifyMsg = cb.ok ? 'Spotify conectado. Ahora las canciones suenan completas.' : cb.error;
   let first = true;
   store.watchUser((u) => {
     const was = S.user; S.user = u; S.ready = true;
